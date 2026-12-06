@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AppController } from './controllers/app.controller';
+import { FeedController } from './controllers/feed.controller';
 import { FeedbackController } from './controllers/feedback.controller';
 import { HealthController } from './controllers/health.controller';
 import { NoticeController } from './controllers/notice.controller';
@@ -26,6 +27,7 @@ import { ScrapeService } from './services/scrape/scrape.service';
   ],
   controllers: [
     AppController,
+    FeedController,
     FeedbackController,
     HealthController,
     NoticeController,
