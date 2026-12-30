@@ -81,17 +81,26 @@ export function parseIssuedAnchorDate(
   );
   if (!match) return null;
 
-  const [, , dayOfMonthStr, monthName, yearStr] = match;
+  const [, weekday, dayOfMonthStr, monthName, yearStr] = match;
   const month = MONTHS[monthName.toLowerCase()];
   if (month === undefined) return null;
 
   const dayOfMonth = parseInt(dayOfMonthStr, 10);
-  // A MetService bulletin never states a year in practice, so default to
-  // the current calendar year — matching the prompt's own "current year is
-  // 2026 unless stated otherwise" instruction.
-  const year = yearStr ? parseInt(yearStr, 10) : now.getFullYear();
+  if (yearStr) return new Date(parseInt(yearStr, 10), month, dayOfMonth);
 
-  return new Date(year, month, dayOfMonth, 0, 0, 0, 0);
+  // Bulletins rarely state a year. A 30 December bulletin read on 1 January
+  // belongs to LAST year, so pick the year closest to now, preferring ones
+  // where the date falls on the stated weekday.
+  const candidates = [-1, 0, 1].map(
+    (offset) => new Date(now.getFullYear() + offset, month, dayOfMonth),
+  );
+  const matching = candidates.filter(
+    (d) => DAY_ABBREVIATIONS[d.getDay()].toLowerCase() === weekday.toLowerCase(),
+  );
+  const distance = (d: Date) => Math.abs(d.getTime() - now.getTime());
+  return (matching.length ? matching : candidates).sort(
+    (a, b) => distance(a) - distance(b),
+  )[0];
 }
 
 /**

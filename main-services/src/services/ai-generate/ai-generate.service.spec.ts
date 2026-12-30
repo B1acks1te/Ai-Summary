@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ScrapeRepository } from 'src/dao/scrape.repository';
 import { AiGenerateService } from './ai-generate.service';
 
 describe('AiGenerateService', () => {
@@ -6,7 +7,10 @@ describe('AiGenerateService', () => {
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [AiGenerateService],
+      providers: [
+        AiGenerateService,
+        { provide: ScrapeRepository, useValue: {} },
+      ],
     }).compile();
 
     service = module.get<AiGenerateService>(AiGenerateService);

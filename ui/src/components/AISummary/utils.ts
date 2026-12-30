@@ -221,6 +221,3 @@ export function getLatestDate(dates: (Date | undefined)[]): Date | null {
   return latest;
 }
 
-export function isOneDigitDay(dateStr: string) {
-  return /\b\d\s\w{3}\b/.test(dateStr);
-}
