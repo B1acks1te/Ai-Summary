@@ -2,6 +2,7 @@ import { useNHISChannel } from '@/hooks';
 import { EVENT } from '@/lib/ably';
 import { trackEvent } from '@/lib/analytics';
 import { setFeedbackContext } from '@/lib/feedbackContext';
+import { parseMetServiceDate } from '@/lib/metserviceDate';
 import { cn } from '@/lib/utils';
 import {
   useIssuedWarningsAndWatches,
@@ -37,11 +38,7 @@ import { Progress } from '../ui/progress';
 import { Skeleton } from '../ui/skeleton';
 import type { Summary } from './SummaryItem';
 import { SummaryItem } from './SummaryItem';
-import {
-  getLatestDate,
-  getThunderstormOutlookDate,
-  isOneDigitDay,
-} from './utils';
+import { getLatestDate, getThunderstormOutlookDate } from './utils';
 
 type SummaryWithoutFetchingFlags = Omit<
   Summary,
@@ -111,10 +108,11 @@ export function AISummary() {
           severeWeatherOutlook.outlookItems.length - 1
         ].date;
 
-      const end = DateTime.fromFormat(
-        endDateStr.trim(),
-        isOneDigitDay(endDateStr.trim()) ? 'cccc d LLL' : 'cccc dd LLL',
-      ).endOf('day');
+      const end = parseMetServiceDate(endDateStr)?.endOf('day');
+      if (!end) {
+        console.error('Could not read severe weather outlook date:', endDateStr);
+        return;
+      }
       const interval = Interval.fromDateTimes(start, end);
       const dates = interval.splitBy({ days: 1 }).map((i) => i.start);
 
@@ -128,10 +126,8 @@ export function AISummary() {
         }));
 
       severeWeatherOutlookAISummary.content.forEach((item) => {
-        const outlookDate = DateTime.fromFormat(
-          item.date.trim(),
-          isOneDigitDay(item.date.trim()) ? 'cccc d LLL' : 'cccc dd LLL',
-        );
+        const outlookDate = parseMetServiceDate(item.date);
+        if (!outlookDate) return;
         _summaries
           .find((daySummary) => daySummary.date.hasSame(outlookDate, 'day'))
           ?.severeWeatherOutlookAISummary.push(...item.summary);
@@ -139,12 +135,10 @@ export function AISummary() {
 
       thunderstormOutlookAISummary.content.forEach((item) => {
         const dateStr = getThunderstormOutlookDate(item.date);
-        if (!dateStr) return false;
+        if (!dateStr) return;
 
-        const outlookDate = DateTime.fromFormat(
-          dateStr.trim(),
-          isOneDigitDay(dateStr.trim()) ? 'd LLL' : 'dd LLL',
-        );
+        const outlookDate = parseMetServiceDate(dateStr);
+        if (!outlookDate) return;
         _summaries
           .find((daySummary) => daySummary.date.hasSame(outlookDate, 'day'))
           ?.thunderstormOutlookAISummary.push(...item.summary);

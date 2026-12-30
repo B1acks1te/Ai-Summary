@@ -1,3 +1,4 @@
+import { parseMetServiceDate } from '@/lib/metserviceDate';
 import {
   Card,
   CardContent,
@@ -22,7 +23,6 @@ import { createServerFn } from '@tanstack/react-start';
 import { useStore } from '@tanstack/react-store';
 import lodash from 'lodash';
 import { RefreshCcw } from 'lucide-react';
-import { DateTime } from 'luxon';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '../ui/button';
 import { ButtonGroup } from '../ui/button-group';
@@ -185,7 +185,7 @@ function SevereWeatherOutlookItem({
   const isActive =
     activeSevereWeatherOutlookReference &&
     activeSevereWeatherOutlookReference.date ===
-      DateTime.fromFormat(date, 'cccc dd MMM').toISODate();
+      parseMetServiceDate(date)?.toISODate();
 
   const ref = useRef<HTMLDivElement | null>(null);
 
