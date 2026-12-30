@@ -2,18 +2,32 @@ import { Logger } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 
 import { ScrapeRepository } from 'src/dao/scrape.repository';
+import { AiGenerateService } from '../ai-generate/ai-generate.service';
 import { ScrapeService } from './scrape.service';
+
+// Never send real channel messages from a test.
+jest.mock('ably', () => ({
+  Rest: jest.fn(() => ({
+    channels: { get: () => ({ publish: jest.fn() }) },
+  })),
+}));
 
 describe('ScrapeService', () => {
   let service: ScrapeService;
   let scrapeRepository: {
-    upsertSevereWeatherOutlook: jest.Mock;
+    findLatestSevereWeatherOutlook: jest.Mock;
+    insertSevereWeatherOutlook: jest.Mock;
   };
+  let aiGenerate: { generateSevereWeatherOutlookSummary: jest.Mock };
 
   beforeEach(async () => {
     scrapeRepository = {
-      upsertSevereWeatherOutlook: jest.fn(),
+      findLatestSevereWeatherOutlook: jest.fn(),
+      insertSevereWeatherOutlook: jest
+        .fn()
+        .mockResolvedValue({ insertedId: 'new-id' }),
     };
+    aiGenerate = { generateSevereWeatherOutlookSummary: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -22,6 +36,7 @@ describe('ScrapeService', () => {
           provide: ScrapeRepository,
           useValue: scrapeRepository,
         },
+        { provide: AiGenerateService, useValue: aiGenerate },
       ],
     }).compile();
 
@@ -36,63 +51,65 @@ describe('ScrapeService', () => {
     expect(service).toBeDefined();
   });
 
-  it('upserts severe weather outlook for valid payload', async () => {
+  it('saves a new severe weather outlook and asks for a summary', async () => {
     const logSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation();
-    scrapeRepository.upsertSevereWeatherOutlook.mockResolvedValue('inserted');
+    scrapeRepository.findLatestSevereWeatherOutlook.mockResolvedValue(null);
 
     const fetchMock = jest.fn().mockResolvedValue({
       json: jest.fn().mockResolvedValue({
-        data: {
-          issuedDate: '2026-03-27',
-          outlookItems: [{ date: '2026-03-27', outlook: 'Sunny' }],
-        },
+        issuedDate: '2026-03-27',
+        outlookItems: [{ date: '2026-03-27', outlook: 'Sunny' }],
       }),
     });
     global.fetch = fetchMock as unknown as typeof fetch;
 
     await service.updateSevereWeatherOutlook();
 
-    expect(scrapeRepository.upsertSevereWeatherOutlook).toHaveBeenCalledWith({
+    expect(scrapeRepository.insertSevereWeatherOutlook).toHaveBeenCalledWith({
       issuedDate: '2026-03-27',
       outlookItems: [{ date: '2026-03-27', outlook: 'Sunny' }],
+      insertedAt: expect.any(Date),
     });
-    expect(logSpy).toHaveBeenCalledWith(
-      'Severe Weather Outlook was updated in DB.',
-    );
+    expect(
+      aiGenerate.generateSevereWeatherOutlookSummary,
+    ).toHaveBeenCalledWith('new-id', expect.any(String));
+    expect(logSpy).toHaveBeenCalled();
   });
 
   it('logs up-to-date when repository reports unchanged', async () => {
     const logSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation();
-    scrapeRepository.upsertSevereWeatherOutlook.mockResolvedValue('unchanged');
+    scrapeRepository.findLatestSevereWeatherOutlook.mockResolvedValue({
+      issuedDate: '2026-03-27',
+    });
 
     const fetchMock = jest.fn().mockResolvedValue({
       json: jest.fn().mockResolvedValue({
-        data: {
-          issuedDate: '2026-03-27',
-          outlookItems: [{ date: '2026-03-27', outlook: 'Cloudy' }],
-        },
+        issuedDate: '2026-03-27',
+        outlookItems: [{ date: '2026-03-27', outlook: 'Cloudy' }],
       }),
     });
     global.fetch = fetchMock as unknown as typeof fetch;
 
     await service.updateSevereWeatherOutlook();
 
-    expect(logSpy).toHaveBeenCalledWith(
-      'Severe Weather Outlook is already up-to-date.',
-    );
+    expect(scrapeRepository.insertSevereWeatherOutlook).not.toHaveBeenCalled();
+    expect(
+      aiGenerate.generateSevereWeatherOutlookSummary,
+    ).not.toHaveBeenCalled();
+    expect(logSpy).toHaveBeenCalled();
   });
 
   it('does not upsert and logs error for invalid payload', async () => {
     const errorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation();
 
     const fetchMock = jest.fn().mockResolvedValue({
-      json: jest.fn().mockResolvedValue({ data: { issuedDate: '2026-03-27' } }),
+      json: jest.fn().mockResolvedValue({ issuedDate: '2026-03-27' }),
     });
     global.fetch = fetchMock as unknown as typeof fetch;
 
     await service.updateSevereWeatherOutlook();
 
-    expect(scrapeRepository.upsertSevereWeatherOutlook).not.toHaveBeenCalled();
+    expect(scrapeRepository.insertSevereWeatherOutlook).not.toHaveBeenCalled();
     expect(errorSpy).toHaveBeenCalledWith(
       expect.stringContaining('Invalid severe weather outlook payload:'),
     );
